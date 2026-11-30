@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>DEAD EYE — Operation Dust Veil</title>
+<meta name="description" content="A 16:9 first-person sniper game with slow-motion x-ray kill cams." />
+<link rel="stylesheet" href="./styles.css" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23090b08'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23ff7a33' stroke-width='2'/%3E%3Cpath d='M16 4v24M4 16h24' stroke='%23d43b2a' stroke-width='1'/%3E%3C/svg%3E" />
+</head>
+<body>
+<div id="app">
+  <div id="stage" aria-label="Dead Eye sniper game">
+    <canvas id="game"></canvas>
+
+    <!-- ================= HUD ================= -->
+    <div id="hud" class="hud">
+      <div class="hud-top">
+        <div class="mission-block">
+          <div class="eyebrow"><span class="live-dot"></span> OP // DUST VEIL</div>
+          <div class="mission-title">ELIMINATE THE CELL</div>
+          <div class="objective-row">
+            <div id="objective-pips" class="objective-pips"></div>
+            <span id="objective-count" class="objective-count">0 / 8</span>
+          </div>
+        </div>
+
+        <div class="compass-wrap">
+          <div class="compass-ticks"></div>
+          <div class="compass-caret"></div>
+          <div id="heading" class="compass-readout">HDG 000°</div>
+        </div>
+
+        <div class="stat-block">
+          <div class="timer-row"><span class="tiny-label">TIME</span><span id="timer" class="timer">02:30</span></div>
+          <div class="score-row"><span class="tiny-label">SCORE</span><span id="score" class="score">000000</span></div>
+        </div>
+      </div>
+
+      <div class="hud-left">
+        <div class="weapon-card">
+          <div class="weapon-name">M24 <span>// .308 WIN</span></div>
+          <div class="weapon-mode">BOLT ACTION · ZEROED 150M</div>
+          <div id="ammo" class="ammo"></div>
+          <div class="reload-track"><div id="reload-fill" class="reload-fill"></div></div>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <div class="meter-block">
+          <div class="meter-head"><span>BREATH</span><span id="breath-label">STEADY</span></div>
+          <div class="meter-track"><div id="breath-fill" class="meter-fill"></div></div>
+        </div>
+        <div class="wind-block">
+          <span class="tiny-label">WIND</span>
+          <div class="wind-row"><span id="wind-arrow" class="wind-arrow">→</span><span id="wind-speed">0.0</span><span class="wind-unit">M/S</span></div>
+        </div>
+        <div class="range-block">
+          <span class="tiny-label">RANGE</span>
+          <span id="range-readout" class="range-readout">---</span><span class="range-unit">M</span>
+        </div>
+      </div>
+
+      <div class="hud-bottom">
+        <div class="hint-row">
+          <span><b>LMB</b> SCOPE / FIRE</span>
+          <span><b>RMB</b> ZOOM</span>
+          <span><b>SHIFT</b> HOLD BREATH</span>
+          <span><b>R</b> RELOAD</span>
+        </div>
+        <div class="status-line"><span class="status-tick"></span><span id="status-text">WEAPON READY</span></div>
+      </div>
+
+      <div id="target-markers" class="target-markers"></div>
+      <div id="hitmarker" class="hitmarker"><i></i><i></i><i></i><i></i></div>
+      <div id="toast" class="toast"></div>
+
+      <div id="hip-reticle" class="hip-reticle">
+        <span class="tick t"></span><span class="tick b"></span><span class="tick l"></span><span class="tick r"></span><span class="dot"></span>
+      </div>
+    </div>
+
+    <!-- ================= SCOPE ================= -->
+    <div id="scope" class="scope">
+      <div class="scope-glass"></div>
+      <svg class="scope-svg" viewBox="0 0 1600 900" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <mask id="scopeMask">
+            <rect width="1600" height="900" fill="white" />
+            <circle cx="800" cy="450" r="386" fill="black" />
+          </mask>
+          <radialGradient id="lensTint" cx="50%" cy="46%" r="52%">
+            <stop offset="0%" stop-color="#c9d7bf" stop-opacity="0.015" />
+            <stop offset="62%" stop-color="#9fb69a" stop-opacity="0.035" />
+            <stop offset="92%" stop-color="#0a0d09" stop-opacity="0.42" />
+            <stop offset="100%" stop-color="#000" stop-opacity="0.9" />
+          </radialGradient>
+          <radialGradient id="lensGlow" cx="34%" cy="28%" r="45%">
+            <stop offset="0%" stop-color="#fff" stop-opacity="0.09" />
+            <stop offset="100%" stop-color="#fff" stop-opacity="0" />
+          </radialGradient>
+        </defs>
+        <rect width="1600" height="900" fill="#000" mask="url(#scopeMask)" />
+        <circle cx="800" cy="450" r="386" fill="url(#lensTint)" />
+        <circle cx="800" cy="450" r="386" fill="url(#lensGlow)" />
+        <circle cx="800" cy="450" r="386" fill="none" stroke="#000" stroke-width="10" opacity="0.9" />
+        <circle cx="800" cy="450" r="375" fill="none" stroke="#2b2b26" stroke-width="1.2" opacity="0.8" />
+
+        <!-- mil-dot reticle -->
+        <g stroke="#0a0a09" stroke-width="2.2" opacity="0.96">
+          <line x1="800" y1="112" x2="800" y2="360" />
+          <line x1="800" y1="540" x2="800" y2="788" />
+          <line x1="462" y1="450" x2="710" y2="450" />
+          <line x1="890" y1="450" x2="1138" y2="450" />
+          <line x1="760" y1="450" x2="840" y2="450" stroke-width="1.1" opacity="0.65" />
+          <line x1="800" y1="410" x2="800" y2="490" stroke-width="1.1" opacity="0.65" />
+        </g>
+        <g fill="#0a0a09">
+          <circle cx="800" cy="450" r="2.6" />
+          <circle cx="800" cy="390" r="2.2" /><circle cx="800" cy="330" r="2.2" /><circle cx="800" cy="270" r="2.2" /><circle cx="800" cy="210" r="2.2" />
+          <circle cx="800" cy="510" r="2.2" /><circle cx="800" cy="570" r="2.2" /><circle cx="800" cy="630" r="2.2" /><circle cx="800" cy="690" r="2.2" />
+          <circle cx="740" cy="450" r="2.2" /><circle cx="680" cy="450" r="2.2" /><circle cx="620" cy="450" r="2.2" /><circle cx="560" cy="450" r="2.2" />
+          <circle cx="860" cy="450" r="2.2" /><circle cx="920" cy="450" r="2.2" /><circle cx="980" cy="450" r="2.2" /><circle cx="1040" cy="450" r="2.2" />
+        </g>
+        <g fill="#c7b28a" font-family="ui-monospace, monospace" font-size="11" opacity="0.8">
+          <text x="806" y="394">2</text><text x="806" y="334">4</text><text x="806" y="274">6</text><text x="806" y="214">8</text>
+          <text x="806" y="514">2</text><text x="806" y="574">4</text><text x="806" y="634">6</text><text x="806" y="694">8</text>
+        </g>
+        <g fill="#c7b28a" font-family="ui-monospace, monospace" font-size="10" opacity="0.55">
+          <text x="526" y="470">W</text><text x="1074" y="470">E</text>
+        </g>
+      </svg>
+      <div class="scope-data">
+        <div class="scope-data-left">
+          <span class="sd-label">M24 / 8×</span>
+          <span id="scope-range" class="sd-value">RNG ---</span>
+        </div>
+        <div class="scope-data-right">
+          <span id="scope-wind" class="sd-value">WIND → 0.0</span>
+          <span id="scope-hold" class="sd-label">HOLDOVER 0.0 MIL</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= CINEMATIC ================= -->
+    <div id="cinematic" class="cinematic">
+      <div class="bar bar-top"></div>
+      <div class="bar bar-bottom"></div>
+      <div class="cine-label"><span class="rec-dot"></span> <span id="cine-mode">KILL CAM</span> <b id="cine-speed">0.12×</b></div>
+      <div id="xray" class="xray">
+        <div class="xray-line"></div>
+        <div class="xray-stamp">X-RAY</div>
+        <div class="xray-meta">BALLISTIC IMPACT // TISSUE CAVITATION</div>
+      </div>
+      <div id="killtext" class="killtext">
+        <div id="kill-word" class="kill-word">HEADSHOT</div>
+        <div class="kill-sub"><span id="kill-dist">112 M</span><span class="sep">/</span><span id="kill-score">+500</span><span class="sep">/</span><span id="kill-part">CRANIAL</span></div>
+      </div>
+      <div class="cine-ticker">
+        <span id="ticker-range">RANGE 112M</span>
+        <span id="ticker-velocity">IMPACT 780 M/S</span>
+        <span id="ticker-energy">ENERGY 3,412 J</span>
+      </div>
+    </div>
+
+    <div id="blood-lens" class="blood-lens"></div>
+    <div id="flash" class="flash"></div>
+    <div id="vignette" class="vignette"></div>
+    <div class="grain"></div>
+    <div class="scanlines"></div>
+
+    <!-- ================= MENU ================= -->
+    <div id="menu" class="overlay menu">
+      <div class="menu-grid">
+        <div class="menu-main">
+          <div class="menu-kicker"><span class="live-dot"></span> CLASSIFIED // LIVE OPERATION</div>
+          <h1 class="logo">DEAD<span>EYE</span></h1>
+          <div class="logo-rule"><span></span><b>OPERATION DUST VEIL</b><span></span></div>
+          <p class="menu-brief">
+            Eight hostiles are moving through the ruins of Al-Sahra. You are the only asset on the ridge.
+            One round. One breath. Make every impact count.
+          </p>
+          <div class="menu-actions">
+            <button id="start-btn" class="btn btn-primary" aria-label="Start">START</button>
+            <div class="menu-meta">
+              <span>16:9 · DESKTOP</span>
+              <span>8 TARGETS · 150 SEC</span>
+              <span>AUDIO RECOMMENDED</span>
+            </div>
+          </div>
+        </div>
+        <div class="menu-side">
+          <div class="brief-card">
+            <div class="brief-head">FIELD MANUAL</div>
+            <div class="control"><kbd>LMB</kbd><span>Scope in / fire</span></div>
+            <div class="control"><kbd>RMB</kbd><span>Toggle 8× optic</span></div>
+            <div class="control"><kbd>SHIFT</kbd><span>Hold breath</span></div>
+            <div class="control"><kbd>R</kbd><span>Reload magazine</span></div>
+            <div class="control"><kbd>ESC</kbd><span>Pause / release mouse</span></div>
+            <div class="brief-note">Headshots pay 500. Torso 300. Legs 150.<br />Wind pushes the round. Aim off.</div>
+          </div>
+          <div class="intel-card">
+            <div class="intel-row"><span>LOCATION</span><b>AL-SAHRA RIDGE</b></div>
+            <div class="intel-row"><span>LOCAL TIME</span><b>18:42</b></div>
+            <div class="intel-row"><span>WEAPON</span><b>M24 · .308</b></div>
+            <div class="intel-row"><span>EXFIL</span><b>150 SEC</b></div>
+          </div>
+        </div>
+      </div>
+      <div class="menu-foot">
+        <span>SHOT SHOW // X-RAY KILL CAMS ENABLED</span>
+        <span>BUILD 01.16.9</span>
+      </div>
+    </div>
+
+    <!-- ================= PAUSE ================= -->
+    <div id="pause" class="overlay pause hidden">
+      <div class="pause-box">
+        <div class="menu-kicker">SIGNAL HELD</div>
+        <h2>PAUSED</h2>
+        <p>The scope is steady. The clock is not.</p>
+        <button id="resume-btn" class="btn btn-primary">RESUME</button>
+      </div>
+    </div>
+
+    <!-- ================= RESULT ================= -->
+    <div id="result" class="overlay result hidden">
+      <div class="result-box">
+        <div id="result-kicker" class="menu-kicker">OPERATION COMPLETE</div>
+        <h2 id="result-title">CELL ELIMINATED</h2>
+        <p id="result-sub">All eight hostiles confirmed down. The ridge goes quiet.</p>
+        <div class="result-stats">
+          <div><span>KILLS</span><b id="res-kills">8</b></div>
+          <div><span>HEADSHOTS</span><b id="res-heads">0</b></div>
+          <div><span>ACCURACY</span><b id="res-acc">0%</b></div>
+          <div><span>LONGEST</span><b id="res-long">0M</b></div>
+          <div><span>SCORE</span><b id="res-score">0</b></div>
+        </div>
+        <button id="restart-btn" class="btn btn-primary">REDEPLOY</button>
+      </div>
+    </div>
+
+    <div id="intro" class="intro">
+      <div class="intro-line"></div>
+      <div class="intro-kicker">OPERATION DUST VEIL</div>
+      <div class="intro-title">EYES ON TARGET</div>
+      <div class="intro-sub">AL-SAHRA RIDGE · 18:42 LOCAL</div>
+    </div>
+
+    <div id="fade" class="fade"></div>
+    <div id="error" class="error hidden"></div>
+  </div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
