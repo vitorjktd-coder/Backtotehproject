@@ -13,7 +13,7 @@ const ROAD_W = 1500;
 const TRACK_SEGMENTS = 480;
 const TRACK_LENGTH = SEG_LEN * TRACK_SEGMENTS;
 const TOTAL_LAPS = 3;
-const DRAW_DISTANCE = 230;
+const DRAW_DISTANCE = 150;
 const CAM_HEIGHT = 1400;
 const FIELD_OF_VIEW = 100;
 const BASE_DEPTH = 1 / Math.tan((FIELD_OF_VIEW * 0.5) * Math.PI / 180);
@@ -60,16 +60,22 @@ function formatGap(seconds) {
 let W = 0;
 let H = 0;
 let DPR = 1;
+let RENDER_SCALE = 0.72;
+let bgCache = null;
 
 function resize() {
   W = window.innerWidth;
   H = window.innerHeight;
-  DPR = Math.min(window.devicePixelRatio || 1, 1.5);
-  canvas.width = Math.floor(W * DPR);
-  canvas.height = Math.floor(H * DPR);
+  DPR = Math.min(window.devicePixelRatio || 1, 1.25);
+  // The game is rendered slightly below CSS resolution. It keeps the neon
+  // painterly, and makes the software-rendered previews hold a steady frame.
+  RENDER_SCALE = (W * H > 800000 ? 0.68 : 0.82) * Math.min(DPR, 1);
+  canvas.width = Math.floor(W * RENDER_SCALE);
+  canvas.height = Math.floor(H * RENDER_SCALE);
   canvas.style.width = W + 'px';
   canvas.style.height = H + 'px';
-  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.setTransform(RENDER_SCALE, 0, 0, RENDER_SCALE, 0, 0);
+  buildBackgroundCache();
   buildRain();
 }
 
@@ -113,12 +119,12 @@ function buildTrack() {
   for (let i = 0; i < TRACK_SEGMENTS; i++) {
     const seg = segments[i];
     const deco = {
-      lamp: i % 6 === 0,
+      lamp: i % 10 === 0,
       building: null,
-      gantry: i === 4 || i % 96 === 0,
+      gantry: i === 4 || i % 112 === 0,
       billboard: null,
     };
-    if (i % 8 === 0 && rng() > 0.16) {
+    if (i % 9 === 0 && rng() > 0.14) {
       deco.building = {
         side: rng() > 0.5 ? 1 : -1,
         variant: Math.floor(rng() * 14),
@@ -126,7 +132,7 @@ function buildTrack() {
         height: 2800 + rng() * 3400,
       };
     }
-    if (i % 41 === 0 && rng() > 0.35) {
+    if (i % 47 === 0 && rng() > 0.35) {
       deco.billboard = {
         side: rng() > 0.5 ? 1 : -1,
         variant: Math.floor(rng() * 8),
@@ -309,13 +315,13 @@ function buildSprites() {
     billboardSprites.push(c);
   }
 
-  const carPalettes = [
-    ['#ff476f', '#ffb35c', '#ffd2a1'],
-    ['#4be4ff', '#8c6bff', '#d8ffff'],
-    ['#ffcf5c', '#ff6d2e', '#fff2c0'],
-    ['#b48cff', '#ff4fa3', '#f0e4ff'],
+  const carModels = [
+    { model: 'rx7', palette: ['#ff476f', '#ffb35c', '#ffd2a1'] },
+    { model: 's15', palette: ['#4be4ff', '#8c6bff', '#d8ffff'] },
+    { model: 'evo', palette: ['#ffcf5c', '#ff6d2e', '#fff2c0'] },
+    { model: 'supra', palette: ['#b48cff', '#ff4fa3', '#f0e4ff'] },
   ];
-  for (const pal of carPalettes) rivalSprites.push(makeRivalSprite(pal));
+  for (const entry of carModels) rivalSprites.push(makeRivalSprite(entry.palette, entry.model));
 
   glowSprites.cyan = makeGlow('rgba(86,246,255,0.9)');
   glowSprites.pink = makeGlow('rgba(255,47,125,0.9)');
@@ -381,7 +387,7 @@ function makeSkyline(seed, base, windowColor, accent, density) {
   return c;
 }
 
-function makeRivalSprite(palette) {
+function makeRivalSprite(palette, model) {
   const c = makeCanvas(300, 154);
   const g = c.getContext('2d');
   const [main, accent, light] = palette;
@@ -389,108 +395,281 @@ function makeRivalSprite(palette) {
   // Ground glow.
   g.save();
   g.globalCompositeOperation = 'lighter';
-  const ug = g.createRadialGradient(150, 140, 4, 150, 140, 100);
+  const ug = g.createRadialGradient(150, 140, 4, 150, 140, 105);
   ug.addColorStop(0, accent + '99');
   ug.addColorStop(0.45, main + '33');
   ug.addColorStop(1, 'rgba(0,0,0,0)');
   g.fillStyle = ug;
-  g.fillRect(30, 108, 240, 46);
+  g.fillRect(24, 106, 252, 48);
   g.restore();
 
   // Shadow.
-  g.fillStyle = 'rgba(0,0,0,.65)';
+  g.fillStyle = 'rgba(0,0,0,.68)';
   g.beginPath();
-  g.ellipse(150, 143, 112, 10, 0, 0, Math.PI * 2);
+  g.ellipse(150, 143, 116, 10, 0, 0, Math.PI * 2);
   g.fill();
 
-  // Wheels.
+  // Wheels / stance.
   g.fillStyle = '#050509';
-  g.fillRect(34, 102, 32, 40);
-  g.fillRect(234, 102, 32, 40);
+  if (model === 'evo') {
+    g.fillRect(28, 100, 36, 42);
+    g.fillRect(236, 100, 36, 42);
+  } else if (model === 's15') {
+    g.fillRect(40, 103, 29, 39);
+    g.fillRect(231, 103, 29, 39);
+  } else {
+    g.fillRect(34, 101, 33, 41);
+    g.fillRect(233, 101, 33, 41);
+  }
   g.fillStyle = 'rgba(160,170,200,.16)';
-  g.fillRect(38, 108, 24, 28);
-  g.fillRect(238, 108, 24, 28);
+  g.fillRect(38, 108, 25, 28);
+  g.fillRect(237, 108, 25, 28);
 
-  // Body.
-  const body = g.createLinearGradient(0, 54, 0, 140);
-  body.addColorStop(0, '#272837');
-  body.addColorStop(0.3, '#14141d');
-  body.addColorStop(1, '#06060a');
+  // Every model shares the same neon-night paint treatment, but not the sheetmetal.
+  const body = g.createLinearGradient(0, 34, 0, 140);
+  body.addColorStop(0, '#2b2b3b');
+  body.addColorStop(0.3, '#161620');
+  body.addColorStop(1, '#050509');
   g.fillStyle = body;
+  g.lineJoin = 'round';
+
   g.beginPath();
-  g.moveTo(42, 126);
-  g.lineTo(36, 94);
-  g.quadraticCurveTo(40, 73, 78, 68);
-  g.lineTo(104, 59);
-  g.lineTo(120, 37);
-  g.quadraticCurveTo(132, 27, 150, 27);
-  g.quadraticCurveTo(168, 27, 180, 37);
-  g.lineTo(196, 59);
-  g.lineTo(222, 68);
-  g.quadraticCurveTo(260, 73, 264, 94);
-  g.lineTo(258, 126);
-  g.quadraticCurveTo(230, 135, 150, 135);
-  g.quadraticCurveTo(70, 135, 42, 126);
+  if (model === 'rx7') {
+    // FD3S: low, round, wide hips and a full-width rear light panel.
+    g.moveTo(40, 126);
+    g.quadraticCurveTo(33, 105, 38, 84);
+    g.quadraticCurveTo(43, 69, 76, 64);
+    g.lineTo(104, 58);
+    g.quadraticCurveTo(117, 38, 150, 37);
+    g.quadraticCurveTo(183, 38, 196, 58);
+    g.lineTo(224, 64);
+    g.quadraticCurveTo(257, 69, 262, 84);
+    g.quadraticCurveTo(267, 105, 260, 126);
+    g.quadraticCurveTo(225, 137, 150, 137);
+    g.quadraticCurveTo(75, 137, 40, 126);
+  } else if (model === 's15') {
+    // S15: slim, tucked, and topped with a circuit wing.
+    g.moveTo(49, 125);
+    g.quadraticCurveTo(42, 104, 47, 85);
+    g.quadraticCurveTo(53, 69, 83, 65);
+    g.lineTo(108, 59);
+    g.quadraticCurveTo(120, 41, 150, 40);
+    g.quadraticCurveTo(180, 41, 192, 59);
+    g.lineTo(217, 65);
+    g.quadraticCurveTo(247, 69, 253, 85);
+    g.quadraticCurveTo(258, 104, 251, 125);
+    g.quadraticCurveTo(223, 136, 150, 136);
+    g.quadraticCurveTo(77, 136, 49, 125);
+  } else if (model === 'evo') {
+    // Evolution: square shoulders, big arches, rally-bred wing.
+    g.moveTo(35, 124);
+    g.lineTo(38, 97);
+    g.lineTo(46, 72);
+    g.lineTo(86, 65);
+    g.lineTo(111, 59);
+    g.quadraticCurveTo(120, 45, 150, 44);
+    g.quadraticCurveTo(180, 45, 189, 59);
+    g.lineTo(214, 65);
+    g.lineTo(254, 72);
+    g.lineTo(262, 97);
+    g.lineTo(265, 124);
+    g.quadraticCurveTo(230, 137, 150, 137);
+    g.quadraticCurveTo(70, 137, 35, 124);
+  } else {
+    // Supra: broad haunches and a long, curved hatch.
+    g.moveTo(37, 126);
+    g.quadraticCurveTo(29, 105, 35, 86);
+    g.quadraticCurveTo(40, 70, 72, 65);
+    g.lineTo(103, 60);
+    g.quadraticCurveTo(117, 41, 150, 40);
+    g.quadraticCurveTo(183, 41, 197, 60);
+    g.lineTo(228, 65);
+    g.quadraticCurveTo(260, 70, 265, 86);
+    g.quadraticCurveTo(271, 105, 263, 126);
+    g.quadraticCurveTo(229, 138, 150, 138);
+    g.quadraticCurveTo(71, 138, 37, 126);
+  }
   g.closePath();
   g.fill();
 
-  // Paint accents.
-  g.strokeStyle = main + '66';
-  g.lineWidth = 1.5;
+  // Shoulder highlights.
+  g.strokeStyle = main + '55';
+  g.lineWidth = 1.4;
   g.beginPath();
-  g.moveTo(52, 120);
-  g.lineTo(58, 88);
-  g.lineTo(100, 72);
+  g.moveTo(model === 's15' ? 57 : 47, 119);
+  g.lineTo(model === 's15' ? 62 : 53, 87);
+  g.lineTo(model === 'evo' ? 98 : 103, 71);
   g.stroke();
   g.beginPath();
-  g.moveTo(248, 120);
-  g.lineTo(242, 88);
-  g.lineTo(200, 72);
+  g.moveTo(model === 's15' ? 243 : 253, 119);
+  g.lineTo(model === 's15' ? 238 : 247, 87);
+  g.lineTo(197, 71);
   g.stroke();
 
-  // Rear window.
-  const win = g.createLinearGradient(0, 40, 0, 80);
-  win.addColorStop(0, '#2b2448');
-  win.addColorStop(1, '#07060d');
+  // Rear glass — different shapes sell the model.
+  const win = g.createLinearGradient(0, 35, 0, 82);
+  win.addColorStop(0, '#342b57');
+  win.addColorStop(0.42, '#17142a');
+  win.addColorStop(1, '#05040b');
   g.fillStyle = win;
   g.beginPath();
-  g.moveTo(118, 62);
-  g.lineTo(132, 42);
-  g.quadraticCurveTo(150, 36, 168, 42);
-  g.lineTo(182, 62);
-  g.closePath();
+  if (model === 'rx7') {
+    g.moveTo(112, 64);
+    g.quadraticCurveTo(124, 45, 150, 45);
+    g.quadraticCurveTo(176, 45, 188, 64);
+    g.quadraticCurveTo(150, 72, 112, 64);
+  } else if (model === 's15') {
+    g.moveTo(117, 65);
+    g.lineTo(130, 46);
+    g.quadraticCurveTo(150, 40, 170, 46);
+    g.lineTo(183, 65);
+    g.closePath();
+  } else if (model === 'evo') {
+    g.moveTo(116, 64);
+    g.lineTo(127, 50);
+    g.lineTo(173, 50);
+    g.lineTo(184, 64);
+    g.closePath();
+  } else {
+    g.moveTo(110, 65);
+    g.quadraticCurveTo(123, 44, 150, 43);
+    g.quadraticCurveTo(177, 44, 190, 65);
+    g.quadraticCurveTo(150, 74, 110, 65);
+  }
   g.fill();
-  g.strokeStyle = 'rgba(255,255,255,.12)';
+  g.strokeStyle = 'rgba(255,255,255,.14)';
   g.lineWidth = 1;
   g.stroke();
 
-  // Spoiler.
-  g.fillStyle = '#0a0a11';
-  g.fillRect(94, 50, 112, 5);
-  g.fillRect(108, 54, 4, 11);
-  g.fillRect(188, 54, 4, 11);
+  // Window reflection slash.
+  g.fillStyle = 'rgba(255,255,255,.055)';
+  g.beginPath();
+  g.moveTo(124, 63);
+  g.lineTo(135, 47);
+  g.lineTo(151, 47);
+  g.lineTo(139, 63);
+  g.closePath();
+  g.fill();
 
-  // Tail lights.
+  // Wings and deck details.
+  if (model === 's15') {
+    g.fillStyle = '#07070c';
+    g.fillRect(91, 36, 118, 6);
+    g.fillRect(101, 42, 5, 24);
+    g.fillRect(194, 42, 5, 24);
+    g.fillStyle = main + 'cc';
+    g.fillRect(93, 36, 114, 1.5);
+    g.fillStyle = '#0a0a11';
+    g.fillRect(108, 67, 84, 8);
+  } else if (model === 'evo') {
+    g.fillStyle = '#07070c';
+    g.fillRect(78, 39, 144, 7);
+    g.fillRect(92, 46, 6, 20);
+    g.fillRect(202, 46, 6, 20);
+    g.fillStyle = main + 'cc';
+    g.fillRect(80, 39, 140, 2);
+    // Vortex fins on the roof.
+    g.fillStyle = '#0a0a11';
+    for (let i = 0; i < 5; i++) g.fillRect(132 + i * 9, 47, 3, 7);
+  } else if (model === 'rx7') {
+    g.fillStyle = '#08080e';
+    g.beginPath();
+    g.moveTo(95, 57);
+    g.quadraticCurveTo(150, 51, 205, 57);
+    g.lineTo(201, 62);
+    g.quadraticCurveTo(150, 57, 99, 62);
+    g.closePath();
+    g.fill();
+    g.fillStyle = main + 'aa';
+    g.fillRect(101, 58, 98, 1.2);
+  } else {
+    // Supra ducktail.
+    g.fillStyle = '#08080e';
+    g.beginPath();
+    g.moveTo(105, 60);
+    g.quadraticCurveTo(150, 54, 195, 60);
+    g.lineTo(192, 65);
+    g.quadraticCurveTo(150, 60, 108, 65);
+    g.closePath();
+    g.fill();
+  }
+
+  // Tail light signatures.
   g.save();
   g.shadowColor = main;
-  g.shadowBlur = 13;
+  g.shadowBlur = 14;
   g.fillStyle = main;
-  g.fillRect(60, 90, 50, 7);
-  g.fillRect(190, 90, 50, 7);
-  g.fillStyle = light;
-  g.fillRect(63, 91, 38, 3);
-  g.fillRect(199, 91, 38, 3);
+  if (model === 'rx7') {
+    // Full-width bath-tub bar.
+    g.fillRect(57, 91, 186, 8);
+    g.fillStyle = '#08080d';
+    g.fillRect(145, 90, 10, 10);
+    g.fillStyle = light;
+    g.fillRect(62, 92, 80, 2.5);
+    g.fillRect(158, 92, 80, 2.5);
+  } else if (model === 's15') {
+    // Twin round lamps.
+    g.beginPath();
+    g.arc(74, 98, 9, 0, Math.PI * 2);
+    g.arc(98, 98, 9, 0, Math.PI * 2);
+    g.arc(202, 98, 9, 0, Math.PI * 2);
+    g.arc(226, 98, 9, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = light;
+    g.beginPath();
+    g.arc(74, 97, 4, 0, Math.PI * 2);
+    g.arc(98, 97, 4, 0, Math.PI * 2);
+    g.arc(202, 97, 4, 0, Math.PI * 2);
+    g.arc(226, 97, 4, 0, Math.PI * 2);
+    g.fill();
+  } else if (model === 'evo') {
+    // Squared rally lamps.
+    g.fillRect(57, 91, 54, 12);
+    g.fillRect(189, 91, 54, 12);
+    g.fillStyle = light;
+    g.fillRect(61, 93, 20, 3);
+    g.fillRect(193, 93, 20, 3);
+    g.fillStyle = '#ff9d3c';
+    g.fillRect(85, 93, 22, 7);
+    g.fillRect(193, 93, 22, 7);
+  } else {
+    // Supra oval bar with centre badge.
+    g.beginPath();
+    g.ellipse(82, 96, 23, 7, 0, 0, Math.PI * 2);
+    g.ellipse(218, 96, 23, 7, 0, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = light;
+    g.fillRect(64, 94, 36, 2);
+    g.fillRect(200, 94, 36, 2);
+    g.fillStyle = '#08080d';
+    g.fillRect(139, 90, 22, 12);
+  }
   g.restore();
 
-  // Bumper + plate.
+  // Bumpers, plates and badges.
   g.fillStyle = '#08080d';
-  g.fillRect(88, 107, 124, 17);
-  g.fillStyle = 'rgba(230,225,245,.55)';
+  if (model === 'evo') {
+    g.fillRect(70, 108, 160, 18);
+    g.fillStyle = accent;
+    g.fillRect(44, 118, 16, 12);
+    g.fillRect(240, 118, 16, 12);
+  } else {
+    g.fillRect(84, 108, 132, 17);
+  }
+  g.fillStyle = 'rgba(230,225,245,.58)';
   g.font = 'bold 7px "DejaVu Sans Mono", monospace';
   g.textAlign = 'center';
-  g.fillText('NF // 07', 150, 118);
+  const badge = model === 'rx7' ? 'RX // 07' : model === 's15' ? 'S15 // 02' : model === 'evo' ? 'EVO // 03' : 'A80 // 04';
+  g.fillText(badge, 150, 119);
+
+  // Diffuser / exhaust.
+  g.fillStyle = '#030306';
+  for (let i = -3; i <= 3; i++) g.fillRect(150 + i * 17 - 2, 126, 4, 9);
   g.fillStyle = accent;
-  g.fillRect(142, 129, 16, 3);
+  g.fillRect(64, 131, model === 'evo' ? 36 : 22, 3);
+  g.fillStyle = main;
+  g.fillRect(150 - (model === 'supra' ? 14 : 3), 132, model === 'supra' ? 28 : 6, 3);
+
   return c;
 }
 
@@ -1200,57 +1379,67 @@ const FOG_RGB = [12, 9, 26];
 // Background
 // ============================================================
 
-function drawBackground(now) {
+function buildBackgroundCache() {
+  bgCache = makeCanvas(Math.max(1, Math.ceil(W)), Math.max(1, Math.ceil(H)));
+  const g = bgCache.getContext('2d');
   const horizon = H * 0.49;
-  const sky = ctx.createLinearGradient(0, 0, 0, horizon + 60);
+  const sky = g.createLinearGradient(0, 0, 0, horizon + 60);
   sky.addColorStop(0, '#020208');
   sky.addColorStop(0.34, '#070615');
   sky.addColorStop(0.66, '#130d29');
   sky.addColorStop(0.9, '#2a123d');
   sky.addColorStop(1, '#351544');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, W, horizon + 60);
+  g.fillStyle = sky;
+  g.fillRect(0, 0, W, horizon + 60);
 
   // Moon.
   const mx = W * 0.77;
   const my = H * 0.155;
   const mr = Math.min(W, H) * 0.077;
-  const moonGlow = ctx.createRadialGradient(mx, my, mr * 0.4, mx, my, mr * 3.8);
+  const moonGlow = g.createRadialGradient(mx, my, mr * 0.4, mx, my, mr * 3.8);
   moonGlow.addColorStop(0, 'rgba(255,232,246,.26)');
   moonGlow.addColorStop(0.3, 'rgba(255,160,210,.11)');
   moonGlow.addColorStop(1, 'rgba(255,100,190,0)');
-  ctx.fillStyle = moonGlow;
-  ctx.fillRect(mx - mr * 4, my - mr * 4, mr * 8, mr * 8);
-  const moon = ctx.createRadialGradient(mx - mr * 0.3, my - mr * 0.35, mr * 0.1, mx, my, mr);
+  g.fillStyle = moonGlow;
+  g.fillRect(mx - mr * 4, my - mr * 4, mr * 8, mr * 8);
+  const moon = g.createRadialGradient(mx - mr * 0.3, my - mr * 0.35, mr * 0.1, mx, my, mr);
   moon.addColorStop(0, '#fff5fb');
   moon.addColorStop(0.5, '#f3d3e7');
   moon.addColorStop(0.82, '#c89bc3');
   moon.addColorStop(1, '#8f6897');
-  ctx.fillStyle = moon;
-  ctx.beginPath();
-  ctx.arc(mx, my, mr, 0, Math.PI * 2);
-  ctx.fill();
-  // Subtle lunar bands.
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(mx, my, mr, 0, Math.PI * 2);
-  ctx.clip();
-  ctx.fillStyle = 'rgba(80,45,100,.16)';
+  g.fillStyle = moon;
+  g.beginPath();
+  g.arc(mx, my, mr, 0, Math.PI * 2);
+  g.fill();
+  g.save();
+  g.beginPath();
+  g.arc(mx, my, mr, 0, Math.PI * 2);
+  g.clip();
+  g.fillStyle = 'rgba(80,45,100,.16)';
   for (let i = 0; i < 4; i++) {
-    ctx.fillRect(mx - mr, my - mr * 0.4 + i * mr * 0.24, mr * 2, mr * 0.045);
+    g.fillRect(mx - mr, my - mr * 0.4 + i * mr * 0.24, mr * 2, mr * 0.045);
   }
-  ctx.restore();
+  g.restore();
 
-  // Stars.
+  // Static stars with a soft distribution.
   for (const s of stars) {
-    const x = s.x * W;
-    const y = s.y * H;
-    const tw = 0.6 + 0.4 * Math.sin(now * 0.0016 + s.tw);
-    ctx.globalAlpha = s.a * tw;
-    ctx.fillStyle = '#dfe6ff';
-    ctx.fillRect(x, y, s.r, s.r);
+    g.globalAlpha = s.a;
+    g.fillStyle = '#dfe6ff';
+    g.fillRect(s.x * W, s.y * H, s.r, s.r);
   }
-  ctx.globalAlpha = 1;
+  g.globalAlpha = 1;
+
+  // Distant city glow baked into the horizon.
+  const glow = g.createLinearGradient(0, horizon - 60, 0, horizon + 20);
+  glow.addColorStop(0, 'rgba(80,30,110,0)');
+  glow.addColorStop(1, 'rgba(120,38,120,.16)');
+  g.fillStyle = glow;
+  g.fillRect(0, horizon - 60, W, 90);
+}
+
+function drawBackground(now) {
+  const horizon = H * 0.49;
+  if (bgCache) ctx.drawImage(bgCache, 0, 0, W, H);
 
   // Searchlights sweeping above the city.
   ctx.save();
@@ -1324,6 +1513,14 @@ function renderWorld(now) {
   const cameraY = playerY + CAM_HEIGHT;
   const cameraX = state.playerX * ROAD_W;
 
+  // A single ground wash replaces hundreds of per-segment side polygons.
+  const ground = ctx.createLinearGradient(0, H * 0.44, 0, H);
+  ground.addColorStop(0, '#080611');
+  ground.addColorStop(0.55, '#07060f');
+  ground.addColorStop(1, '#04040a');
+  ctx.fillStyle = ground;
+  ctx.fillRect(0, H * 0.44, W, H * 0.56);
+
   let maxy = H;
   let x = 0;
   let dx = -(baseSegment.curve * basePercent);
@@ -1371,24 +1568,10 @@ function renderSegment(segment, n, maxy) {
 
   const alpha = fogAlpha(n);
   const fogT = clamp(Math.pow(n / DRAW_DISTANCE, 1.3), 0, 1);
-  const ground = mix([7, 6, 16], FOG_RGB, fogT * 0.9);
   const roadBase = segment.index % 2 === 0 ? [18, 17, 28] : [15, 14, 24];
   const road = mix(roadBase, FOG_RGB, fogT);
-  const shoulder = mix([9, 8, 17], FOG_RGB, fogT);
 
   ctx.globalAlpha = alpha;
-
-  // Wide ground plane.
-  drawPolygon([
-    [p1.x - p1.w * 9, p1.y], [p1.x + p1.w * 9, p1.y],
-    [p2.x + p2.w * 9, p2.y], [p2.x - p2.w * 9, p2.y],
-  ], `rgb(${ground[0]},${ground[1]},${ground[2]})`);
-
-  // Shoulders.
-  drawPolygon([
-    [p1.x - p1.w * 1.22, p1.y], [p1.x + p1.w * 1.22, p1.y],
-    [p2.x + p2.w * 1.22, p2.y], [p2.x - p2.w * 1.22, p2.y],
-  ], `rgb(${shoulder[0]},${shoulder[1]},${shoulder[2]})`);
 
   // Road.
   drawPolygon([
@@ -1397,7 +1580,7 @@ function renderSegment(segment, n, maxy) {
   ], `rgb(${road[0]},${road[1]},${road[2]})`);
 
   // Wet sheen: a soft ribbon along the crown of the road.
-  if (n < 100) {
+  if (n < 70) {
     ctx.globalAlpha = alpha * 0.075;
     drawPolygon([
       [p1.x - p1.w * 0.35, p1.y], [p1.x + p1.w * 0.35, p1.y],
@@ -1420,32 +1603,34 @@ function renderSegment(segment, n, maxy) {
     }
   }
 
-  // Rumble strips.
-  const rumbleColor = segment.index % 4 < 2 ? '86,246,255' : '255,47,125';
-  ctx.globalAlpha = alpha * 0.65;
-  for (const side of [-1, 1]) {
-    const o = side;
-    drawPolygon([
-      [p1.x + p1.w * (o - 0.045), p1.y], [p1.x + p1.w * (o + 0.045), p1.y],
-      [p2.x + p2.w * (o + 0.045), p2.y], [p2.x + p2.w * (o - 0.045), p2.y],
-    ], `rgba(${rumbleColor},.72)`);
-  }
-  ctx.globalAlpha = alpha;
+  // Rumble strips only in the readable foreground.
+  if (n < 115) {
+    const rumbleColor = segment.index % 4 < 2 ? '86,246,255' : '255,47,125';
+    ctx.globalAlpha = alpha * 0.65;
+    for (const side of [-1, 1]) {
+      const o = side;
+      drawPolygon([
+        [p1.x + p1.w * (o - 0.045), p1.y], [p1.x + p1.w * (o + 0.045), p1.y],
+        [p2.x + p2.w * (o + 0.045), p2.y], [p2.x + p2.w * (o - 0.045), p2.y],
+      ], `rgba(${rumbleColor},.72)`);
+    }
+    ctx.globalAlpha = alpha;
 
-  // Edge neon.
-  ctx.globalAlpha = alpha * 0.85;
-  for (const side of [-1, 1]) {
-    const color = side < 0 ? '86,246,255' : '255,47,125';
-    const o = side * 0.965;
-    drawPolygon([
-      [p1.x + p1.w * (o - 0.012), p1.y], [p1.x + p1.w * (o + 0.012), p1.y],
-      [p2.x + p2.w * (o + 0.012), p2.y], [p2.x + p2.w * (o - 0.012), p2.y],
-    ], `rgba(${color},.9)`);
+    // Edge neon.
+    ctx.globalAlpha = alpha * 0.85;
+    for (const side of [-1, 1]) {
+      const color = side < 0 ? '86,246,255' : '255,47,125';
+      const o = side * 0.965;
+      drawPolygon([
+        [p1.x + p1.w * (o - 0.012), p1.y], [p1.x + p1.w * (o + 0.012), p1.y],
+        [p2.x + p2.w * (o + 0.012), p2.y], [p2.x + p2.w * (o - 0.012), p2.y],
+      ], `rgba(${color},.9)`);
+    }
+    ctx.globalAlpha = alpha;
   }
-  ctx.globalAlpha = alpha;
 
   // Lane dashes.
-  if (segment.index % 8 < 4) {
+  if (n < 115 && segment.index % 8 < 4) {
     ctx.globalAlpha = alpha * 0.45;
     for (const lane of [-1 / 3, 1 / 3]) {
       drawPolygon([
@@ -1795,28 +1980,32 @@ function drawPlayerCar(now) {
   ctx.fillStyle = 'rgba(86,246,255,.6)';
   ctx.fillRect(-154, -156, 308, 1.5);
 
-  // Tail light bar.
+  // BNR34 signature: four round tail lamps in dark housings.
+  ctx.fillStyle = '#08080d';
+  roundRect(ctx, -184, -126, 94, 30, 7);
+  ctx.fill();
+  roundRect(ctx, 90, -126, 94, 30, 7);
   ctx.save();
   ctx.shadowColor = '#ff2f7d';
-  ctx.shadowBlur = brake ? 26 : 14;
-  const tail = ctx.createLinearGradient(-176, 0, 176, 0);
-  tail.addColorStop(0, '#ff2f7d');
-  tail.addColorStop(0.5, '#ff6a9a');
-  tail.addColorStop(1, '#ff2f7d');
-  ctx.fillStyle = brake ? '#ffd7e3' : tail;
-  roundRect(ctx, -176, -116, 86, 16, 3);
-  ctx.fill();
-  roundRect(ctx, 90, -116, 86, 16, 3);
-  ctx.fill();
-  ctx.shadowBlur = 0;
-  ctx.fillStyle = 'rgba(255,255,255,.55)';
-  ctx.fillRect(-168, -112, 65, 2);
-  ctx.fillRect(103, -112, 65, 2);
+  ctx.shadowBlur = brake ? 30 : 17;
+  for (const x of [-153, -116, 116, 153]) {
+    const lamp = ctx.createRadialGradient(x - 4, -116, 1, x, -111, 15);
+    lamp.addColorStop(0, brake ? '#fff2f7' : '#ffadc6');
+    lamp.addColorStop(0.42, brake ? '#ffd7e3' : '#ff3b7f');
+    lamp.addColorStop(1, '#d1134d');
+    ctx.fillStyle = lamp;
+    ctx.beginPath();
+    ctx.arc(x, -111, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,210,228,.55)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+  }
   ctx.restore();
 
-  // Center light bar.
-  ctx.fillStyle = brake ? 'rgba(255,215,230,.9)' : 'rgba(255,47,125,.5)';
-  ctx.fillRect(-46, -111, 92, 3);
+  // Center garnish.
+  ctx.fillStyle = brake ? 'rgba(255,215,230,.55)' : 'rgba(255,47,125,.32)';
+  ctx.fillRect(-32, -111, 64, 3);
 
   // Bumper details.
   ctx.fillStyle = '#08080d';
@@ -2044,10 +2233,14 @@ function frame(now) {
   ctx.rotate(rot);
   ctx.translate(-W / 2, -H / 2);
 
+  const perf0 = performance.now();
   drawBackground(now);
+  const perf1 = performance.now();
   renderWorld(now);
+  const perf2 = performance.now();
 
   ctx.restore();
+  window.NIGHTFALL && (window.NIGHTFALL.perf = { bg: perf1 - perf0, world: perf2 - perf1, frame: perf2 - perf0 });
 
   if (state.mode === 'racing' || state.mode === 'countdown' || state.mode === 'finished' || state.mode === 'paused') {
     hudAccum += dt;
