@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#05040b">
+  <title>NIGHTFALL — Underground Racing</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%2305040b'/%3E%3Cpath d='M14 48V16h7l16 20V16h8v32h-7L22 28v20z' fill='%2356f6ff'/%3E%3Cpath d='M44 16h7v10h-7z' fill='%23ff2f7d'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main id="game">
+    <canvas id="scene" aria-label="Nightfall underground street racing game"></canvas>
+    <div class="screen-fx" aria-hidden="true">
+      <div class="vignette"></div>
+      <div class="scanlines"></div>
+      <div class="grain"></div>
+      <div class="speed-glow"></div>
+    </div>
+
+    <div id="menu" class="menu-layer">
+      <header class="menu-top">
+        <div class="brand-lockup">
+          <span class="brand-mark">N<span>F</span></span>
+          <span class="brand-copy">NIGHTFALL<small>UNDERGROUND RACING DIVISION</small></span>
+        </div>
+        <div class="menu-meta">
+          <span class="live-dot"></span>
+          <span>SHIBUYA LOOP</span>
+          <span class="meta-slash">/</span>
+          <span>03:17 AM</span>
+        </div>
+      </header>
+
+      <section class="hero">
+        <div class="kicker"><span>EVENT 07</span> // ILLEGAL STREET DIVISION</div>
+        <h1>OWN<br><em>THE NIGHT</em></h1>
+        <p class="hero-copy">Three laps through the neon underbelly.<br>Five drivers. One redline.</p>
+      </section>
+
+      <section class="start-panel">
+        <button id="startBtn" class="ignite-btn" aria-label="Start">
+          <span class="ignite-icon" aria-hidden="true">▶</span>
+          <span class="ignite-copy"><b>START ENGINE</b><small>ENTER THE REDLINE</small></span>
+          <kbd>ENTER</kbd>
+        </button>
+        <div class="control-hint"><span>WASD</span> / <span>ARROWS</span> DRIVE <i></i> <span>SHIFT</span> NITRO <i></i> <span>R</span> RESTART</div>
+      </section>
+
+      <aside class="rivals-panel">
+        <div class="panel-head"><span>THE GRID</span><span class="panel-count">05 / 05</span></div>
+        <ol id="rivalList" class="rival-list">
+          <li><span class="driver-no">01</span><span class="driver-name">KAI<small>MAZDA RX-7</small></span><span class="driver-tag">SECTOR KING</span></li>
+          <li><span class="driver-no">02</span><span class="driver-name">MIRA<small>NISSAN S15</small></span><span class="driver-tag">RAIN RUNNER</span></li>
+          <li><span class="driver-no">03</span><span class="driver-name">DEX<small>MITSUBISHI EVO</small></span><span class="driver-tag">HARD LEFT</span></li>
+          <li><span class="driver-no">04</span><span class="driver-name">ONI<small>TOYOTA SUPRA</small></span><span class="driver-tag">NIGHT GHOST</span></li>
+        </ol>
+        <div class="player-row"><span class="driver-no">05</span><span class="driver-name">YOU<small>NISSAN R34</small></span><span class="driver-tag live">YOU</span></div>
+      </aside>
+
+      <footer class="menu-footer">
+        <span class="footer-rule"></span>
+        <span>NO RULES AFTER MIDNIGHT</span>
+        <span class="footer-rule"></span>
+        <span>BUILT FOR THE REDLINE</span>
+      </footer>
+    </div>
+
+    <div id="raceHud" class="race-hud is-hidden" aria-live="off">
+      <div class="hud-top">
+        <div class="hud-stat"><label>POSITION</label><strong><span id="hudPos">5</span><small>/5</small></strong></div>
+        <div class="hud-stat"><label>LAP</label><strong><span id="hudLap">1</span><small>/3</small></strong></div>
+        <div class="hud-stat time-stat"><label>TIME</label><strong id="hudTime">00:00.0</strong></div>
+        <div class="hud-event"><span>EVENT 07</span> SHIBUYA LOOP <i></i> NIGHTFALL</div>
+        <button id="pauseBtn" class="icon-btn" aria-label="Pause">Ⅱ</button>
+      </div>
+
+      <div class="nitro-cluster">
+        <div class="nitro-label"><span>NITRO</span><b id="nitroPct">100</b></div>
+        <div class="nitro-track"><div id="nitroFill" class="nitro-fill"></div><div class="nitro-ticks"></div></div>
+        <div class="nitro-hint">SHIFT / BOOST</div>
+      </div>
+
+      <div class="speed-cluster">
+        <div class="gear-box"><span>GEAR</span><b id="gear">1</b></div>
+        <div class="speed-gauge">
+          <svg viewBox="0 0 200 200" aria-hidden="true">
+            <circle class="gauge-track" cx="100" cy="100" r="82"></circle>
+            <circle id="gaugeFill" class="gauge-fill" cx="100" cy="100" r="82"></circle>
+          </svg>
+          <div class="speed-read"><span id="speed">000</span><small>MPH</small></div>
+        </div>
+        <div class="rpm-track"><div id="rpmFill" class="rpm-fill"></div></div>
+      </div>
+
+      <div id="toast" class="toast"></div>
+      <div id="boostFlash" class="boost-flash"></div>
+    </div>
+
+    <div id="countdown" class="countdown is-hidden" aria-live="polite">
+      <div id="countLabel" class="count-label">3</div>
+      <div class="count-sub">HOLD THE REDLINE</div>
+    </div>
+
+    <div id="pauseScreen" class="modal-screen is-hidden">
+      <div class="modal-card pause-card">
+        <div class="modal-kicker">SYSTEM // PAUSED</div>
+        <h2>ENGINE IDLE</h2>
+        <p>The night can wait. Your rivals won't.</p>
+        <div class="modal-actions">
+          <button id="resumeBtn" class="action-btn primary" aria-label="Resume"><span>RESUME RACE</span><kbd>ESC</kbd></button>
+          <button id="quitBtn" class="action-btn" aria-label="Quit to menu"><span>QUIT TO MENU</span></button>
+        </div>
+      </div>
+    </div>
+
+    <div id="results" class="modal-screen is-hidden">
+      <div class="modal-card results-card">
+        <div id="resultKicker" class="modal-kicker">RACE COMPLETE</div>
+        <h2 id="resultTitle">VICTORY</h2>
+        <div class="result-stats">
+          <div><label>POSITION</label><strong id="resultPos">1ST</strong></div>
+          <div><label>TOTAL TIME</label><strong id="resultTime">00:00.00</strong></div>
+          <div><label>BEST LAP</label><strong id="resultBest">00:00.00</strong></div>
+          <div><label>TOP SPEED</label><strong id="resultSpeed">000<small>MPH</small></strong></div>
+        </div>
+        <div class="result-table-head"><span>FINAL ORDER</span><span>GAP</span></div>
+        <ol id="resultList" class="result-list"></ol>
+        <div class="modal-actions">
+          <button id="againBtn" class="action-btn primary" aria-label="Start"><span>RACE AGAIN</span><kbd>R</kbd></button>
+          <button id="menuBtn" class="action-btn" aria-label="Main menu"><span>MAIN MENU</span></button>
+        </div>
+      </div>
+    </div>
+
+    <div id="touchControls" class="touch-controls is-hidden" aria-hidden="true">
+      <div class="touch-steer">
+        <button data-touch="left" aria-label="Steer left">‹</button>
+        <button data-touch="right" aria-label="Steer right">›</button>
+      </div>
+      <div class="touch-pedals">
+        <button data-touch="nitro" class="touch-nitro" aria-label="Nitro">N<small>2O</small></button>
+        <button data-touch="brake" aria-label="Brake">BRAKE</button>
+        <button data-touch="gas" class="touch-gas" aria-label="Accelerate">GAS</button>
+      </div>
+    </div>
+
+    <div class="rotate-notice">TURN YOUR PHONE<br><small>FOR THE FULL NIGHTFALL EXPERIENCE</small></div>
+  </main>
+
+  <script type="module" src="js/game.js"></script>
+</body>
+</html>
